@@ -231,21 +231,26 @@ func TestCollectorFlushesToTheStore(t *testing.T) {
 		route.Login()
 	}
 
-	// Wait for the per-second roll to fold the counters into the pending
-	// minute, then flush explicitly rather than waiting a real minute.
-	deadline := time.Now().Add(3 * time.Second)
+	// Wait for the per-second roll to fold the counters in, then flush
+	// explicitly rather than waiting a real minute.
+	//
+	// Either destination counts. Watching only the pending minute made this
+	// flaky: if the wall clock crosses a minute boundary while the test runs,
+	// rollMinute flushes those counters to the store and resets pending to
+	// zero, so the loop waited out its deadline for a number that had already
+	// moved on. That is roughly a one-in-fifteen chance on any given run.
+	deadline := time.Now().Add(5 * time.Second)
 	for {
 		if time.Now().After(deadline) {
 			t.Fatal("the collector never accumulated the counters")
 		}
 		c.mu.RLock()
-		pending := c.pending["java"]
 		var logins uint64
-		if pending != nil {
+		if pending := c.pending["java"]; pending != nil {
 			logins = pending.Logins
 		}
 		c.mu.RUnlock()
-		if logins == 7 {
+		if logins == 7 || storedLogins(t, ctx, store) == 7 {
 			break
 		}
 		time.Sleep(50 * time.Millisecond)
@@ -266,4 +271,19 @@ func TestCollectorFlushesToTheStore(t *testing.T) {
 	if rows[0].PeakOpen != 7 {
 		t.Errorf("PeakOpen = %d, want 7", rows[0].PeakOpen)
 	}
+}
+
+// storedLogins totals the logins already written to the store, so a test can
+// accept counters that a natural minute roll flushed before it looked.
+func storedLogins(t *testing.T, ctx context.Context, store *Store) uint64 {
+	t.Helper()
+	rows, err := store.History(ctx, time.Now().Add(-time.Hour), time.Now().Add(time.Hour), time.Minute)
+	if err != nil {
+		return 0
+	}
+	var n uint64
+	for _, r := range rows {
+		n += r.Logins
+	}
+	return n
 }
