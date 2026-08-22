@@ -138,9 +138,9 @@ func itoa16(n int) string {
 func TestPrefixLimiterFallsBackToSaneBlockSizes(t *testing.T) {
 	for _, bits := range []struct{ v4, v6 int }{{0, 0}, {-1, -1}, {33, 129}} {
 		l := NewPrefixLimiter(1, bits.v4, bits.v6)
-		if l.v4Bits != DefaultPrefixV4 || l.v6Bits != DefaultPrefixV6 {
+		if int(l.v4Bits.Load()) != DefaultPrefixV4 || int(l.v6Bits.Load()) != DefaultPrefixV6 {
 			t.Errorf("prefix sizes (%d, %d) produced (%d, %d), want the defaults (%d, %d)",
-				bits.v4, bits.v6, l.v4Bits, l.v6Bits, DefaultPrefixV4, DefaultPrefixV6)
+				bits.v4, bits.v6, l.v4Bits.Load(), l.v6Bits.Load(), DefaultPrefixV4, DefaultPrefixV6)
 		}
 	}
 }

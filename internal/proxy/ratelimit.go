@@ -3,6 +3,7 @@ package proxy
 import (
 	"net/netip"
 	"sync"
+	"sync/atomic"
 	"time"
 )
 
@@ -117,9 +118,13 @@ func (l *RouteLimiter) Tokens() float64 {
 // The defaults are /24 and /64: the smallest blocks routinely assigned to one
 // customer, so they group an attacker's addresses without grouping unrelated
 // people together.
+//
+// The block sizes are atomic because a configuration reload writes them while
+// connections are reading them: Route.Apply runs on the reload path and block()
+// runs on the connection path, with nothing between them. Plain ints raced.
 type PrefixLimiter struct {
-	v4Bits int
-	v6Bits int
+	v4Bits atomic.Int32
+	v6Bits atomic.Int32
 	inner  *RateLimiter
 }
 
@@ -132,11 +137,10 @@ const (
 // NewPrefixLimiter allows perSecond events per network block. A rate of zero
 // or below means unlimited.
 func NewPrefixLimiter(perSecond, v4Bits, v6Bits int) *PrefixLimiter {
-	return &PrefixLimiter{
-		v4Bits: normalisePrefix(v4Bits, 32, DefaultPrefixV4),
-		v6Bits: normalisePrefix(v6Bits, 128, DefaultPrefixV6),
-		inner:  NewRateLimiter(perSecond),
-	}
+	l := &PrefixLimiter{inner: NewRateLimiter(perSecond)}
+	l.v4Bits.Store(int32(normalisePrefix(v4Bits, 32, DefaultPrefixV4)))
+	l.v6Bits.Store(int32(normalisePrefix(v6Bits, 128, DefaultPrefixV6)))
+	return l
 }
 
 func normalisePrefix(bits, max, def int) int {
@@ -151,8 +155,8 @@ func (l *PrefixLimiter) SetRate(perSecond, v4Bits, v6Bits int) {
 	if l == nil {
 		return
 	}
-	l.v4Bits = normalisePrefix(v4Bits, 32, DefaultPrefixV4)
-	l.v6Bits = normalisePrefix(v6Bits, 128, DefaultPrefixV6)
+	l.v4Bits.Store(int32(normalisePrefix(v4Bits, 32, DefaultPrefixV4)))
+	l.v6Bits.Store(int32(normalisePrefix(v6Bits, 128, DefaultPrefixV6)))
 	l.inner.SetRate(perSecond)
 }
 
@@ -168,9 +172,9 @@ func (l *PrefixLimiter) Allow(addr netip.Addr) bool {
 // used as the limiter's key, so every address in the block shares one bucket.
 func (l *PrefixLimiter) block(addr netip.Addr) netip.Addr {
 	addr = addr.Unmap()
-	bits := l.v6Bits
+	bits := int(l.v6Bits.Load())
 	if addr.Is4() {
-		bits = l.v4Bits
+		bits = int(l.v4Bits.Load())
 	}
 	p, err := addr.Prefix(bits)
 	if err != nil {
