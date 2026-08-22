@@ -1,0 +1,31 @@
+services:
+  elixirguard:
+    build:
+      context: .
+      args:
+        VERSION: dev
+    # image: ghcr.io/elixify/elixirguard:latest    # once a release is published
+    container_name: elixirguard
+    restart: unless-stopped
+
+    # Host networking is not a shortcut here. On a bridge network Docker
+    # rewrites every packet's source address to the gateway, so the proxy would
+    # forward the gateway's address as the "real client IP" for every player —
+    # defeating the entire point.
+    network_mode: host
+
+    volumes:
+      - ./config:/etc/elixirguard
+      - elixirguard-state:/var/lib/elixirguard
+
+    # Needed to bind 25565 and 19132 as a non-root user.
+    cap_add:
+      - NET_BIND_SERVICE
+
+    ulimits:
+      nofile:
+        soft: 1048576
+        hard: 1048576
+
+volumes:
+  elixirguard-state:

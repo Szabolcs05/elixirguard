@@ -1,0 +1,199 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark light">
+<title>ElixirGuard</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><text y='26' font-size='26'>&#128737;</text></svg>">
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+
+<div id="login" class="login" hidden>
+  <form class="login-card" id="login-form">
+    <div class="brand brand-lg"><span class="brand-mark"></span> ElixirGuard</div>
+    <p class="login-hint" id="login-hint">Sign in to view the dashboard.</p>
+    <label>Username <input type="text" id="login-user" autocomplete="username" value="admin" required></label>
+    <label>Password <input type="password" id="login-pass" autocomplete="current-password" required></label>
+    <p class="error" id="login-error" hidden></p>
+    <button type="submit">Sign in</button>
+  </form>
+</div>
+
+<div id="app" hidden>
+  <header class="topbar">
+    <div class="brand"><span class="brand-mark"></span> ElixirGuard</div>
+    <nav class="tabs" id="tabs">
+      <button data-view="overview" class="active">Overview</button>
+      <button data-view="routes">Routes</button>
+      <button data-view="history">History</button>
+      <button data-view="versions">Versions</button>
+      <button data-view="players">Players</button>
+      <button data-view="connections">Connections</button>
+      <button data-view="config">Config</button>
+    </nav>
+    <div class="topbar-right">
+      <span class="live" id="live-state" title="Live update stream"><i></i> connecting</span>
+      <span class="uptime" id="uptime"></span>
+      <button class="ghost" id="logout">Sign out</button>
+    </div>
+  </header>
+
+  <main>
+    <section class="view" id="view-overview">
+      <div class="tiles" id="tiles"></div>
+
+      <div class="panel-row">
+        <section class="card wide">
+          <header>
+            <h2>Traffic</h2>
+            <div class="legend">
+              <span class="key key-a"></span> connections/s
+              <span class="key key-b"></span> logins/s
+              <span class="key key-c"></span> pings/s
+              <span class="key key-d"></span> drops/s
+            </div>
+          </header>
+          <div class="chart" id="chart-rates"></div>
+        </section>
+      </div>
+
+      <div class="panel-row split">
+        <section class="card">
+          <header><h2>Bandwidth</h2>
+            <div class="legend"><span class="key key-a"></span> in <span class="key key-c"></span> out</div>
+          </header>
+          <div class="chart" id="chart-bytes"></div>
+        </section>
+        <section class="card">
+          <header><h2>Refused connections</h2></header>
+          <div id="drops" class="bars"></div>
+        </section>
+      </div>
+
+      <div class="panel-row split">
+        <section class="card">
+          <header><h2>Edition</h2></header>
+          <div id="editions" class="bars"></div>
+        </section>
+        <section class="card">
+          <header><h2>Top hostnames</h2></header>
+          <div id="hosts" class="bars"></div>
+        </section>
+      </div>
+
+      <p class="failed" id="failed-routes" hidden></p>
+      <p class="note" id="sampling-note" hidden></p>
+    </section>
+
+    <section class="view" id="view-routes" hidden>
+      <div id="routes" class="routes"></div>
+    </section>
+
+    <section class="view" id="view-history" hidden>
+      <section class="card wide">
+        <header>
+          <h2>History</h2>
+          <div class="filters">
+            <select id="history-range">
+              <option value="6">Last 6 hours</option>
+              <option value="24" selected>Last 24 hours</option>
+              <option value="168">Last 7 days</option>
+              <option value="720">Last 30 days</option>
+            </select>
+          </div>
+          <p class="sub" id="history-note"></p>
+        </header>
+        <div class="legend">
+          <span class="key key-b"></span> logins
+          <span class="key key-a"></span> peak concurrent
+          <span class="key key-d"></span> refused
+        </div>
+        <div class="chart tall" id="chart-history"></div>
+      </section>
+
+      <section class="card">
+        <header><h2>Totals for the period</h2></header>
+        <div class="table-wrap"><table id="history-table"></table></div>
+      </section>
+    </section>
+
+    <section class="view" id="view-versions" hidden>
+      <section class="card">
+        <header>
+          <h2>Client versions</h2>
+          <p class="sub">Ranked by players who joined. Pings are shown alongside, but internet-wide
+             scanners dominate that column, so it is not what the order follows.</p>
+        </header>
+        <div id="versions" class="bars tall"></div>
+      </section>
+    </section>
+
+    <section class="view" id="view-players" hidden>
+      <section class="card">
+        <header><h2>Currently relayed</h2></header>
+        <div class="table-wrap"><table id="players"></table></div>
+      </section>
+    </section>
+
+    <section class="view" id="view-connections" hidden>
+      <section class="card">
+        <header>
+          <h2>Recent connections</h2>
+          <div class="filters">
+            <input type="search" id="conn-filter" placeholder="Filter by address, name, host or result">
+          </div>
+        </header>
+        <div class="table-wrap"><table id="connections"></table></div>
+      </section>
+    </section>
+
+    <section class="view" id="view-config" hidden>
+      <section class="card">
+        <header>
+          <h2>Configuration</h2>
+          <p class="sub" id="config-path"></p>
+        </header>
+        <nav class="subtabs" id="config-modes">
+          <button data-mode="form" class="active">Settings</button>
+          <button data-mode="raw">Raw file</button>
+        </nav>
+
+        <div id="config-problems" class="problems" hidden></div>
+
+        <div id="config-pane-form">
+          <div id="settings-form"></div>
+          <div class="actions sticky">
+            <button id="settings-save" disabled>Save and apply</button>
+            <button class="ghost" id="settings-reset" disabled>Discard changes</button>
+            <span class="status" id="settings-status"></span>
+          </div>
+          <p class="note">
+            Only the fields you change are written, and the rest of the file — including your own
+            comments — is left exactly as it is. MOTDs, banners, limits, access lists, hostnames and
+            backends apply immediately without disconnecting anyone. Changing a listening port,
+            renaming a route or switching one on needs a restart; the panel will say so rather than
+            pretending otherwise.
+          </p>
+        </div>
+
+        <div id="config-pane-raw" hidden>
+          <textarea id="config-editor" spellcheck="false"></textarea>
+          <div class="actions">
+            <button id="config-save">Save and apply</button>
+            <button class="ghost" id="config-reset">Discard changes</button>
+            <span class="status" id="config-status"></span>
+          </div>
+          <p class="note">
+            Saving here replaces the whole file with exactly what is in this box.
+          </p>
+        </div>
+      </section>
+    </section>
+  </main>
+</div>
+
+<script src="app.js"></script>
+</body>
+</html>

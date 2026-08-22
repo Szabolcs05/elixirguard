@@ -1,0 +1,86 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.25'
+          cache: true
+
+      - name: Formatting
+        run: |
+          unformatted="$(gofmt -l .)"
+          if [ -n "$unformatted" ]; then
+            echo "These files are not gofmt'd:"
+            echo "$unformatted"
+            exit 1
+          fi
+
+      - name: Vet
+        run: go vet ./...
+
+      # The race detector needs cgo, which is why this runs here rather than on
+      # a developer's machine: the data plane is concurrent enough that racing
+      # on the session table or the stats counters is the failure mode most
+      # worth catching automatically.
+      - name: Test with the race detector
+        run: go test -race -count=1 -timeout 10m ./...
+
+      # The handshake and RakNet decoders parse bytes from unauthenticated
+      # peers, so a panic in either is a remote denial of service. A short
+      # fuzz run on every push catches regressions the seed corpus would not.
+      - name: Fuzz the wire decoders
+        run: |
+          go test ./internal/mc -run=Fuzz -fuzz=FuzzParseHandshake -fuzztime=30s
+          go test ./internal/mc -run=Fuzz -fuzz=FuzzParseLoginStart -fuzztime=30s
+          go test ./internal/proxyproto -run=Fuzz -fuzz=FuzzParse -fuzztime=30s
+          go test ./internal/raknet -run=Fuzz -fuzz=FuzzClassifyOpening -fuzztime=30s
+
+      - name: Shell syntax
+        run: bash -n install.sh
+
+  build:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        include:
+          - { goos: linux,   goarch: amd64 }
+          - { goos: linux,   goarch: arm64 }
+          - { goos: linux,   goarch: arm, goarm: '6' }
+          - { goos: darwin,  goarch: arm64 }
+          - { goos: windows, goarch: amd64 }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.25'
+          cache: true
+
+      # CGO stays off so every target is a static binary with no libc
+      # dependency — the thing that makes "download and run" actually work.
+      - name: Build
+        env:
+          CGO_ENABLED: '0'
+          GOOS: ${{ matrix.goos }}
+          GOARCH: ${{ matrix.goarch }}
+          GOARM: ${{ matrix.goarm }}
+        run: |
+          go build -trimpath \
+            -ldflags "-s -w -X main.version=${GITHUB_REF_NAME}" \
+            -o "dist/elixirguard" ./cmd/elixirguard
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: elixirguard-${{ matrix.goos }}-${{ matrix.goarch }}${{ matrix.goarm }}
+          path: dist/

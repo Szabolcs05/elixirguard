@@ -1,0 +1,59 @@
+# Reference unit for a manual install. "install.sh" generates an equivalent
+# one with your paths substituted; this copy exists for people who would
+# rather not pipe a script into a shell.
+#
+#   install -m0755 elixirguard /usr/local/bin/
+#   useradd --system --no-create-home --shell /usr/sbin/nologin elixirguard
+#   install -d -m0750 -o elixirguard -g elixirguard /etc/elixirguard /var/lib/elixirguard
+#   elixirguard config init -o /etc/elixirguard/config.yml
+#   cp packaging/elixirguard.service /etc/systemd/system/
+#   systemctl daemon-reload && systemctl enable --now elixirguard
+
+[Unit]
+Description=ElixirGuard — DDoS-protection proxy for Minecraft
+Documentation=https://github.com/elixify/elixirguard
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=elixirguard
+Group=elixirguard
+ExecStart=/usr/local/bin/elixirguard run --config /etc/elixirguard/config.yml
+ExecReload=/bin/kill -HUP $MAINPID
+Restart=on-failure
+RestartSec=3s
+
+# Comfortably above the proxy's own shutdown_grace (5s by default), which
+# bounds how long it waits for relayed sessions before closing them. Leaving
+# this at the 90s default meant a stop with players connected sat idle until
+# systemd gave up and sent SIGKILL — which skips the flush and loses the last
+# session-end events from history.
+TimeoutStopSec=30s
+
+# Bind 25565 and 19132 without running as root.
+AmbientCapabilities=CAP_NET_BIND_SERVICE
+CapabilityBoundingSet=CAP_NET_BIND_SERVICE
+
+# A proxy costs one file descriptor per player plus one per backend
+# connection. The 1024 default is reached at a few hundred players.
+LimitNOFILE=1048576
+
+# The process needs the network and its own two directories, nothing else.
+NoNewPrivileges=true
+PrivateTmp=true
+PrivateDevices=true
+ProtectSystem=strict
+ProtectHome=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+RestrictNamespaces=true
+RestrictSUIDSGID=true
+LockPersonality=true
+MemoryDenyWriteExecute=true
+ReadWritePaths=/var/lib/elixirguard /etc/elixirguard
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,20 @@
+# Build output
+/elixirguard
+/elixirguard.exe
+/dist/
+
+# Local state
+/config/
+*.db
+*.mmdb
+
+# Go
+/vendor/
+
+# Third-party plugin configuration kept locally for reference. It belongs to
+# another project and is nothing to do with ElixirGuard, so it is not published.
+/samples/
+
+# Scratch
+*.log
+*.pcap

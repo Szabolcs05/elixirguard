@@ -1,0 +1,117 @@
+name: Release
+
+# CI proves main is healthy but publishes nothing. install.sh downloads release
+# assets, so without this workflow the documented one-command install has
+# nothing to fetch and 404s on a fresh machine.
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: write   # required to create the release and upload its assets
+
+jobs:
+  # The same gate CI applies to main. A tag that cannot pass it must not
+  # become a release people install with a piped shell script.
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.25'
+          cache: true
+      - name: Formatting
+        run: test -z "$(gofmt -l .)" || { gofmt -l .; exit 1; }
+      - name: Vet
+        run: go vet ./...
+      - name: Test with the race detector
+        run: go test -race ./...
+      - name: Shell syntax
+        run: sh -n install.sh
+
+  build:
+    needs: verify
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        include:
+          # linux/{amd64,arm64,armv6} are the three install.sh resolves to;
+          # the rest are a convenience for people downloading by hand.
+          - { goos: linux,   goarch: amd64, suffix: linux_amd64,   archive: tar.gz }
+          - { goos: linux,   goarch: arm64, suffix: linux_arm64,   archive: tar.gz }
+          - { goos: linux,   goarch: arm, goarm: '6', suffix: linux_armv6, archive: tar.gz }
+          - { goos: darwin,  goarch: arm64, suffix: darwin_arm64,  archive: tar.gz }
+          - { goos: windows, goarch: amd64, suffix: windows_amd64, archive: zip }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.25'
+          cache: true
+
+      # CGO stays off so every target is a static binary with no libc
+      # dependency — the thing that makes "download and run" actually work.
+      - name: Build
+        env:
+          CGO_ENABLED: '0'
+          GOOS: ${{ matrix.goos }}
+          GOARCH: ${{ matrix.goarch }}
+          GOARM: ${{ matrix.goarm }}
+        run: |
+          mkdir -p build
+          # Written as if/fi, not "[ … ] && BIN=…": the test fails on every
+          # non-Windows target, and the step runs under bash -e, so the &&
+          # form would abort the build for four of the five matrix entries.
+          BIN=elixirguard
+          if [ "${{ matrix.goos }}" = windows ]; then BIN=elixirguard.exe; fi
+          go build -trimpath \
+            -ldflags "-s -w -X main.version=${GITHUB_REF_NAME}" \
+            -o "build/$BIN" ./cmd/elixirguard
+
+      # The version in the filename carries no leading "v", matching the
+      # TARBALL that install.sh builds from ${VERSION#v}.
+      - name: Package
+        run: |
+          set -eu
+          VER="${GITHUB_REF_NAME#v}"
+          mkdir -p dist
+          NAME="elixirguard_${VER}_${{ matrix.suffix }}"
+          if [ "${{ matrix.archive }}" = zip ]; then
+            (cd build && zip -q "../dist/${NAME}.zip" elixirguard.exe)
+          else
+            tar -czf "dist/${NAME}.tar.gz" -C build elixirguard
+          fi
+          ls -l dist
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: pkg-${{ matrix.suffix }}
+          path: dist/
+          retention-days: 1
+
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: staged
+          pattern: pkg-*
+          merge-multiple: true
+
+      # One checksums.txt covering every asset. install.sh greps this file for
+      # its own tarball and refuses to install on a mismatch, so the names here
+      # must stay exactly as packaged above.
+      - name: Checksums
+        run: |
+          set -eu
+          cd staged
+          sha256sum * > checksums.txt
+          cat checksums.txt
+
+      - uses: softprops/action-gh-release@v2
+        with:
+          files: staged/*
+          generate_release_notes: true
+          fail_on_unmatched_files: true
