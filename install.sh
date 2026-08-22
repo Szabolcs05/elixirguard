@@ -214,8 +214,20 @@ net.core.netdev_max_backlog = 16384
 net.ipv4.tcp_fin_timeout = 15
 net.ipv4.tcp_synack_retries = 2
 
-# Room for many concurrent sockets.
+# Room for many concurrent sockets. The proxy opens one connection to the
+# origin per player, so the ephemeral range caps concurrent players.
 net.ipv4.ip_local_port_range = 10240 65535
+
+# Widening the ephemeral range pulls the service ports inside it, so the kernel
+# can hand one out as an ephemeral port and the next restart then fails to
+# bind — a fault that surfaces weeks later as a service that will not start.
+# Reserved: the panel, Java, Bedrock and voice. Add any other fixed port this
+# machine binds, such as an MCXboxBroadcast ICE range.
+net.ipv4.ip_local_reserved_ports = 8080,19132,24454,25565
+
+# Only takes effect where a firewall has loaded the conntrack module. On a box
+# with no firewall rules the module is absent and this line is skipped with a
+# warning, which is harmless — nothing is tracking connections to bound.
 net.netfilter.nf_conntrack_max = 262144
 
 # UDP buffers, for Bedrock and voice chat.
