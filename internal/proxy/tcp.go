@@ -254,6 +254,17 @@ func (s *TCPServer) handle(conn *net.TCPConn) {
 	}
 	defer release()
 
+	// Arrival rate, checked after the concurrency slot so that a peer holding
+	// its allowance is refused by the cap rather than counted as a flood.
+	if !s.primary.ConnRate.Allow(client) {
+		s.drop(s.primary, client, "", stats.ReasonConnRateIP)
+		return
+	}
+	if !s.primary.PrefixRate.Allow(client) {
+		s.drop(s.primary, client, "", stats.ReasonConnRatePrefix)
+		return
+	}
+
 	s.primary.Counters.Open()
 	defer s.primary.Counters.Close()
 
@@ -302,6 +313,12 @@ func (s *TCPServer) handle(conn *net.TCPConn) {
 
 // serveStatus answers or relays a server-list ping.
 func (s *TCPServer) serveStatus(conn *net.TCPConn, r *packetReader, route *Route, h *mc.Handshake, client netip.Addr) {
+	// Route-wide, so a ping flood spread across too many addresses for the
+	// per-source limiter to notice still has a ceiling.
+	if !route.StatusRate.Allow() {
+		s.drop(route, client, h.Host, stats.ReasonStatusRate)
+		return
+	}
 	route.Counters.Ping()
 	s.collector.Submit(stats.Event{
 		Kind: stats.KindStatus, Route: route.Name, Proto: "tcp",
@@ -372,6 +389,12 @@ func (s *TCPServer) serveLogin(conn *net.TCPConn, r *packetReader, route *Route,
 		}
 	}
 
+	if !route.LoginRate.Allow() {
+		s.drop(route, client, h.Host, stats.ReasonLoginRate)
+		_, _ = conn.Write(mc.BuildLoginDisconnect(route.Health.OfflineKick()))
+		return
+	}
+
 	// The login is not counted here. It is counted where the login event is
 	// submitted — once the backend has accepted the relay — so the counter and
 	// the panel's player list answer to the same rule. Counting attempts here
@@ -411,6 +434,24 @@ type sessionInfo struct {
 func (s *TCPServer) relay(client *net.TCPConn, r *packetReader, route *Route, h *mc.Handshake, remote netip.AddrPort, sess *sessionInfo) {
 	addr := remote.Addr().Unmap()
 	limits := route.Cfg().Limits
+
+	// The limit that guards the backend rather than this proxy. Every relayed
+	// login costs the origin a connection, so without a ceiling here a flood of
+	// perfectly valid handshakes is forwarded faithfully until the origin falls
+	// over — with the proxy as the thing delivering it.
+	if !route.DialRate.Allow() {
+		route.Counters.Drop(stats.ReasonBackendDialRate)
+		if sess != nil {
+			s.collector.Submit(stats.Event{
+				Kind: stats.KindDrop, Route: route.Name, Proto: "tcp",
+				Edition: stats.EditionJava, Client: addr, Host: h.Host,
+				Name: sess.name, Protocol: sess.protocol, Version: sess.version,
+				Reason: stats.ReasonBackendDialRate,
+			})
+			_, _ = client.Write(mc.BuildLoginDisconnect(route.Health.OfflineKick()))
+		}
+		return
+	}
 
 	dialer := &net.Dialer{Timeout: limits.DialTimeout.Or(5 * time.Second)}
 	upstream, err := dialer.Dial("tcp", route.Cfg().Backend)

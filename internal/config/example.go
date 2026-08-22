@@ -88,6 +88,29 @@ routes:
       max_conns_per_ip: 16
       handshake_timeout: 5s
 
+      # Arrival rate, as opposed to the concurrency cap above. A peer that
+      # connects, disconnects and reconnects never holds two slots at once, so
+      # the cap never sees it — but every attempt still costs a handshake and a
+      # backend connection.
+      conns_per_second_per_ip: 10
+      # The same, per network block (/24 and /64 by default). One address per
+      # connection is cheap for anyone holding a /24 and free for anyone with an
+      # IPv6 allocation, so the per-address limit alone is easy to walk around.
+      conns_per_second_per_prefix: 40
+
+      # Route-wide ceilings, which catch a flood spread across too many
+      # addresses for any per-source limit to notice. Size these above your
+      # busiest honest minute — a restart or a streamer produces a real clump.
+      logins_per_second: 30
+      status_per_second: 200
+
+      # The limit that protects your SERVER rather than this proxy. Every valid
+      # login costs the origin a connection, so without a ceiling a flood of
+      # well-formed handshakes is relayed faithfully until the origin falls
+      # over, with this proxy delivering it. Set it a little above the fastest
+      # your server genuinely fills.
+      backend_dials_per_second: 30
+
   # ---- Bedrock via Geyser -------------------------------------------------
   # Set enabled: true if you run Geyser. A disabled route binds nothing, is not
   # health-checked, and is not validated, so it can sit here half-filled.

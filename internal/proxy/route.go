@@ -28,6 +28,24 @@ type Route struct {
 	// Pong caps unconnected-ping replies per source on a RakNet route.
 	Pong *RateLimiter
 
+	// ConnRate and PrefixRate bound how fast connections arrive, per source
+	// address and per network block. MaxConnsPerIP bounds how many a source
+	// holds at once; these bound how often it may try, which is what a drip
+	// flood exploits.
+	ConnRate   *RateLimiter
+	PrefixRate *PrefixLimiter
+
+	// LoginRate and StatusRate bound the whole route, catching a flood spread
+	// across too many addresses for any per-source limit to see.
+	LoginRate  *RouteLimiter
+	StatusRate *RouteLimiter
+
+	// DialRate bounds connections to the origin. Alone among these it protects
+	// the backend rather than the proxy: every valid handshake earns a dial, so
+	// without it a flood of well-formed logins is relayed faithfully until the
+	// origin falls over.
+	DialRate *RouteLimiter
+
 	cfg atomic.Pointer[config.Route]
 }
 
@@ -50,6 +68,11 @@ func NewRoute(cfg *config.Route, collector *stats.Collector, log *slog.Logger) (
 	if cfg.Proto == config.ProtoUDP && cfg.RakNet {
 		r.Pong = NewRateLimiter(cfg.Limits.PongPerSecond)
 	}
+	r.ConnRate = NewRateLimiter(cfg.Limits.ConnsPerSecondPerIP)
+	r.PrefixRate = NewPrefixLimiter(cfg.Limits.ConnsPerSecondPerPrefix, cfg.Limits.PrefixV4, cfg.Limits.PrefixV6)
+	r.LoginRate = NewRouteLimiter(cfg.Limits.LoginsPerSecond)
+	r.StatusRate = NewRouteLimiter(cfg.Limits.StatusPerSecond)
+	r.DialRate = NewRouteLimiter(cfg.Limits.BackendDialsPerSecond)
 	r.Health = NewHealth(cfg.Name, cfg.Status, proberFor(cfg), log)
 	return r, nil
 }
@@ -76,6 +99,11 @@ func (r *Route) Apply(cfg *config.Route) error {
 		return fmt.Errorf("route %q: %w", cfg.Name, err)
 	}
 	r.Pong.SetRate(cfg.Limits.PongPerSecond)
+	r.ConnRate.SetRate(cfg.Limits.ConnsPerSecondPerIP)
+	r.PrefixRate.SetRate(cfg.Limits.ConnsPerSecondPerPrefix, cfg.Limits.PrefixV4, cfg.Limits.PrefixV6)
+	r.LoginRate.SetRate(cfg.Limits.LoginsPerSecond)
+	r.StatusRate.SetRate(cfg.Limits.StatusPerSecond)
+	r.DialRate.SetRate(cfg.Limits.BackendDialsPerSecond)
 	r.Health.SetConfig(cfg.Status)
 
 	if cfg.Backend != old.Backend || cfg.ProxyProtocol.Mode != old.ProxyProtocol.Mode {

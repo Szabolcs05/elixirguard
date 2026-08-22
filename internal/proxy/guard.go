@@ -200,17 +200,22 @@ type RateLimiter struct {
 }
 
 // NewRateLimiter allows perSecond events per address, tolerating a burst of
-// the same size.
+// the same size. A rate of zero or below means unlimited.
+//
+// A limiter is returned even when the rate is zero, rather than nil. That
+// matters for reloads: the data plane reads these fields without a lock, so
+// they cannot be replaced on a live route, and returning nil for a limit that
+// starts switched off would mean switching it on later silently did nothing
+// until the next restart. An unlimited limiter costs one map and a comparison.
 func NewRateLimiter(perSecond int) *RateLimiter {
-	if perSecond <= 0 {
-		return nil // an absent limiter allows everything
-	}
-	return &RateLimiter{
-		rate:    float64(perSecond),
-		burst:   float64(perSecond),
+	l := &RateLimiter{
 		buckets: map[netip.Addr]*bucket{},
 		lastGC:  time.Now(),
 	}
+	if perSecond > 0 {
+		l.rate, l.burst = float64(perSecond), float64(perSecond)
+	}
+	return l
 }
 
 // SetRate swaps the limiter's rate in place. A rate of zero or below disables

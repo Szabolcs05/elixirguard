@@ -274,6 +274,28 @@ func (s *UDPServer) open(from netip.AddrPort, opening []byte) *udpSession {
 		return nil
 	}
 
+	// Session arrival rate, per source and per network block. A Bedrock client
+	// that retries from a fresh source port each time looks like a new session
+	// every attempt, so the rate matters here as much as the concurrency cap.
+	if !s.route.ConnRate.Allow(client) {
+		release()
+		s.drop(client, stats.ReasonConnRateIP)
+		return nil
+	}
+	if !s.route.PrefixRate.Allow(client) {
+		release()
+		s.drop(client, stats.ReasonConnRatePrefix)
+		return nil
+	}
+
+	// Opening a session opens a socket to the origin, so it answers to the
+	// backend dial budget exactly as a relayed TCP login does.
+	if !s.route.DialRate.Allow() {
+		release()
+		s.drop(client, stats.ReasonBackendDialRate)
+		return nil
+	}
+
 	up, err := net.Dial("udp", s.route.Cfg().Backend)
 	if err != nil {
 		release()

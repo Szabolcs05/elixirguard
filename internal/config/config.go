@@ -164,6 +164,42 @@ type Limits struct {
 	// a 61-byte ping, around 2.3x — so the cap can be generous and still do
 	// its job.
 	PongPerSecond int `yaml:"pong_per_second" json:"pong_per_second"`
+
+	// ConnsPerSecondPerIP caps how fast one address may open connections, as
+	// opposed to MaxConnsPerIP which caps how many it may hold at once. The two
+	// catch different things: a slow drip that never exceeds the concurrency
+	// cap still costs a handshake and a backend dial every time.
+	ConnsPerSecondPerIP int `yaml:"conns_per_second_per_ip" json:"conns_per_second_per_ip"`
+
+	// ConnsPerSecondPerPrefix caps the same thing per network block. One
+	// address per connection is cheap for anyone holding a /24, and free for
+	// anyone with an IPv6 allocation — a single /64 contains more addresses
+	// than the entire IPv4 internet, so a per-address limit there is close to
+	// no limit at all.
+	ConnsPerSecondPerPrefix int `yaml:"conns_per_second_per_prefix" json:"conns_per_second_per_prefix"`
+
+	// PrefixV4 and PrefixV6 set the block sizes that grouping uses. The
+	// defaults, /24 and /64, are the smallest blocks routinely assigned to a
+	// single customer: small enough to group one attacker's addresses, large
+	// enough not to group unrelated people together.
+	PrefixV4 int `yaml:"prefix_v4" json:"prefix_v4"`
+	PrefixV6 int `yaml:"prefix_v6" json:"prefix_v6"`
+
+	// LoginsPerSecond and StatusPerSecond cap the whole route rather than one
+	// peer. A flood spread thinly across thousands of addresses passes every
+	// per-address check while still saturating what is downstream.
+	LoginsPerSecond int `yaml:"logins_per_second" json:"logins_per_second"`
+	StatusPerSecond int `yaml:"status_per_second" json:"status_per_second"`
+
+	// BackendDialsPerSecond caps how fast this proxy opens connections to the
+	// origin. It is the one limit here that protects the backend rather than
+	// the proxy, and the only defence against the proxy becoming the attack:
+	// every well-formed handshake earns a backend dial, so a flood of valid
+	// logins is relayed faithfully until the origin falls over. Refusing the
+	// excess here costs those players a connection; not refusing it costs
+	// everyone the server.
+	BackendDialsPerSecond int `yaml:"backend_dials_per_second" json:"backend_dials_per_second"`
+
 	// Allow, when non-empty, restricts the route to these CIDRs or addresses.
 	Allow []string `yaml:"allow" json:"allow"`
 	// Deny rejects these CIDRs or addresses. Deny is evaluated first.
@@ -440,6 +476,17 @@ func (r *Route) applyDefaults() {
 	if r.Limits.PongPerSecond == 0 {
 		r.Limits.PongPerSecond = 60
 	}
+	if r.Limits.PrefixV4 == 0 {
+		r.Limits.PrefixV4 = 24
+	}
+	if r.Limits.PrefixV6 == 0 {
+		r.Limits.PrefixV6 = 64
+	}
+	// The rate limits default to off. They are the controls most likely to
+	// refuse a real player when set from a guess, and an operator who has not
+	// chosen a number has not told us what their normal looks like. The
+	// starter configuration ships them switched on with sized values and the
+	// reasoning beside each one.
 	// Hostname matching is case-insensitive; normalise once at load so the hot
 	// path can compare directly.
 	for i, h := range r.Hostnames {

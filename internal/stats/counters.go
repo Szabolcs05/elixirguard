@@ -49,6 +49,19 @@ const (
 	ReasonInvalidName
 	ReasonRakNetInvalid
 	ReasonRateLimited
+	// The rate limits below are separate counters on purpose: "rate_limited"
+	// alone cannot tell an operator whether one address is being noisy, a
+	// whole subnet is, or the route as a whole is saturated — and those call
+	// for different responses.
+	ReasonConnRateIP
+	ReasonConnRatePrefix
+	ReasonLoginRate
+	ReasonStatusRate
+	// ReasonBackendDialRate is the one that protects the origin rather than
+	// the proxy. Every valid handshake costs a backend connection, so a flood
+	// of well-formed logins turns this proxy into the thing hammering the
+	// server it is meant to shield.
+	ReasonBackendDialRate
 	numReasons
 )
 
@@ -67,6 +80,11 @@ var reasonNames = [numReasons]string{
 	ReasonInvalidName:      "invalid_name",
 	ReasonRakNetInvalid:    "raknet_invalid",
 	ReasonRateLimited:      "rate_limited",
+	ReasonConnRateIP:       "conn_rate_ip",
+	ReasonConnRatePrefix:   "conn_rate_prefix",
+	ReasonLoginRate:        "login_rate",
+	ReasonStatusRate:       "status_rate",
+	ReasonBackendDialRate:  "backend_dial_rate",
 }
 
 // String names the reason for logs and the panel.
