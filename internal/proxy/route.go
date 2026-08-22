@@ -5,11 +5,13 @@ import (
 	"fmt"
 	"log/slog"
 	"net"
+	"net/netip"
 	"strings"
 	"sync/atomic"
 	"time"
 
 	"github.com/Szabolcs05/elixirguard/internal/config"
+	"github.com/Szabolcs05/elixirguard/internal/reputation"
 	"github.com/Szabolcs05/elixirguard/internal/stats"
 )
 
@@ -46,7 +48,39 @@ type Route struct {
 	// origin falls over.
 	DialRate *RouteLimiter
 
+	// Mitigation raises and lowers admission strictness on its own.
+	Mitigation *Mitigation
+
+	// Reputation is the shared record of which addresses have played here, and
+	// Policy is what counts as enough. Both are set once before the route
+	// serves anything, so the data plane reads them without synchronisation.
+	// Nil means no history is kept and nobody is trusted.
+	Reputation *reputation.Store
+	Policy     reputation.Policy
+
 	cfg atomic.Pointer[config.Route]
+}
+
+// Trusted reports whether an address has enough history here to be exempt from
+// mitigation.
+//
+// Keyed on the address alone. The username and UUID in a login packet are
+// unverified at this point and, on a server accepting unmigrated accounts,
+// freely chosen — so trusting a claimed identity would let an attacker inherit
+// a regular's exemption by typing their name.
+func (r *Route) Trusted(addr netip.Addr) bool {
+	if r.Reputation == nil {
+		return false
+	}
+	return r.Policy.Trusted(r.Reputation.Lookup(addr))
+}
+
+// RecordSession adds a completed session to the address's history.
+func (r *Route) RecordSession(addr netip.Addr, name string, played time.Duration) {
+	if r.Reputation == nil {
+		return
+	}
+	r.Reputation.Observe(addr, name, played)
 }
 
 // Cfg returns the route's current configuration.
@@ -73,6 +107,7 @@ func NewRoute(cfg *config.Route, collector *stats.Collector, log *slog.Logger) (
 	r.LoginRate = NewRouteLimiter(cfg.Limits.LoginsPerSecond)
 	r.StatusRate = NewRouteLimiter(cfg.Limits.StatusPerSecond)
 	r.DialRate = NewRouteLimiter(cfg.Limits.BackendDialsPerSecond)
+	r.Mitigation = NewMitigation(&cfg.Mitigation)
 	r.Health = NewHealth(cfg.Name, cfg.Status, proberFor(cfg), log)
 	return r, nil
 }
@@ -104,6 +139,7 @@ func (r *Route) Apply(cfg *config.Route) error {
 	r.LoginRate.SetRate(cfg.Limits.LoginsPerSecond)
 	r.StatusRate.SetRate(cfg.Limits.StatusPerSecond)
 	r.DialRate.SetRate(cfg.Limits.BackendDialsPerSecond)
+	r.Mitigation.SetConfig(&cfg.Mitigation)
 	r.Health.SetConfig(cfg.Status)
 
 	if cfg.Backend != old.Backend || cfg.ProxyProtocol.Mode != old.ProxyProtocol.Mode {

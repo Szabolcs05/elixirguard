@@ -62,6 +62,11 @@ const (
 	// of well-formed logins turns this proxy into the thing hammering the
 	// server it is meant to shield.
 	ReasonBackendDialRate
+	// ReasonMitigated is an address with no history here, refused while the
+	// route was escalated. Separate from the fixed limits because it says
+	// something different: not "you did too much" but "we do not know you, and
+	// right now that is the difference".
+	ReasonMitigated
 	numReasons
 )
 
@@ -85,6 +90,7 @@ var reasonNames = [numReasons]string{
 	ReasonLoginRate:        "login_rate",
 	ReasonStatusRate:       "status_rate",
 	ReasonBackendDialRate:  "backend_dial_rate",
+	ReasonMitigated:        "mitigated",
 }
 
 // String names the reason for logs and the panel.

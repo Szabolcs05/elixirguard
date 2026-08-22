@@ -11,10 +11,12 @@ import (
 	"path/filepath"
 	"sync"
 	"syscall"
+	"time"
 
 	"github.com/Szabolcs05/elixirguard/internal/config"
 	"github.com/Szabolcs05/elixirguard/internal/panel"
 	"github.com/Szabolcs05/elixirguard/internal/proxy"
+	"github.com/Szabolcs05/elixirguard/internal/reputation"
 	"github.com/Szabolcs05/elixirguard/internal/stats"
 )
 
@@ -89,6 +91,31 @@ func cmdRun(args []string) error {
 	srv, err := proxy.New(cfg, collector, log)
 	if err != nil {
 		return err
+	}
+
+	// The record of who has played here is what lets mitigation tighten on
+	// strangers without touching the regulars. Without it every escalation
+	// treats everyone alike, which is survivable but much blunter.
+	if rc := cfg.Reputation; rc.Enabled && rc.DBPath != "" {
+		if err := os.MkdirAll(filepath.Dir(rc.DBPath), 0o750); err != nil {
+			return fmt.Errorf("reputation directory: %w", err)
+		}
+		store, err := reputation.Open(rc.DBPath, rc.Retention.D())
+		if err != nil {
+			// Same reasoning as history: this improves decisions, it is not a
+			// prerequisite for relaying traffic. Refusing to start over it
+			// would turn a full disk into an outage.
+			log.Error("reputation disabled: could not open the database", "path", rc.DBPath, "error", err)
+		} else {
+			defer store.Close()
+			srv.SetReputation(store, reputation.Policy{
+				MinSessions: rc.TrustedSessions,
+				MinPlaytime: rc.TrustedPlaytime.D(),
+			})
+			go store.Run(ctx, 30*time.Second)
+			log.Info("reputation enabled", "path", rc.DBPath, "known_addresses", store.Len(),
+				"trusted_after", fmt.Sprintf("%d sessions and %s", rc.TrustedSessions, rc.TrustedPlaytime.D()))
+		}
 	}
 	if err := srv.Start(ctx); err != nil {
 		return err

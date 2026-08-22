@@ -60,6 +60,25 @@ stats:
   prometheus: true                           # /metrics on the panel listener
   # geoip_path: "/var/lib/elixirguard/GeoLite2-Country.mmdb"
 
+# Remembers which addresses have actually played here, so that mitigation can
+# tighten on strangers without touching your regulars.
+#
+# Keyed on the address, never on the username or UUID a client claims: those
+# arrive unverified in the login packet, and on a server that accepts unmigrated
+# accounts anyone can type anyone's name. Trusting a claimed identity would hand
+# the exemption to whoever asked for it.
+#
+# Retention is a privacy setting as much as housekeeping — these rows record
+# which addresses played and for how long.
+reputation:
+  enabled: true
+  db_path: "/var/lib/elixirguard/reputation.db"
+  retention: 2160h          # 90 days
+  # Both must be met. Session counts alone can be run up by connecting and
+  # dropping in a loop; time alone by one idle connection left open.
+  trusted_sessions: 3
+  trusted_playtime: 30m
+
 routes:
   # ---- Java Edition -------------------------------------------------------
   - name: java
@@ -110,6 +129,34 @@ routes:
       # over, with this proxy delivering it. Set it a little above the fastest
       # your server genuinely fills.
       backend_dials_per_second: 30
+
+    # Tightens admission automatically while the route is under load, and
+    # relaxes once it is not. The fixed limits above are chosen for an ordinary
+    # day; these let the route survive an extraordinary one without refusing
+    # real players the rest of the time.
+    #
+    # Only newcomers — addresses with no history in the reputation database —
+    # are restricted. Squeezing everyone equally would disconnect your regulars
+    # in order to survive an attack aimed at them, which is not surviving it.
+    mitigation:
+      enabled: true
+      # Login attempts per second sustained over a second before each level
+      # engages. Set these well above your busiest honest minute: a restart or a
+      # streamer produces a real clump, and treating that as an attack is the
+      # failure to avoid. The level moves one step at a time, so a single odd
+      # second cannot jump straight to the strictest setting.
+      level1_logins_per_second: 50
+      level2_logins_per_second: 150
+      level3_logins_per_second: 400
+      # The budget newcomers share once level 1 engages, halving at each level
+      # above it — 20, then 10, then 5. A budget rather than a block on purpose:
+      # a spike is often real people arriving, and refusing every unknown
+      # address during one turns a good evening into an outage.
+      newcomer_logins_per_second: 20
+      # How long a level must be quiet before stepping down. Without it the
+      # level oscillates, because escalating suppresses the very traffic that
+      # justified it.
+      cooldown: 60s
 
   # ---- Bedrock via Geyser -------------------------------------------------
   # Set enabled: true if you run Geyser. A disabled route binds nothing, is not

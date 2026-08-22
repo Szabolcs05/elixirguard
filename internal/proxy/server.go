@@ -8,6 +8,7 @@ import (
 	"sync"
 
 	"github.com/Szabolcs05/elixirguard/internal/config"
+	"github.com/Szabolcs05/elixirguard/internal/reputation"
 	"github.com/Szabolcs05/elixirguard/internal/stats"
 )
 
@@ -113,15 +114,20 @@ func (s *Server) Start(ctx context.Context) error {
 		s.log.Info("listening", "addr", srv.Addr().String(), "proto", "udp")
 	}
 
-	// Health checkers read their settings live, so a reload never has to
-	// restart them; they run for the lifetime of the server.
+	// Health checkers and mitigation controllers read their settings live, so
+	// a reload never has to restart them; they run for the lifetime of the
+	// server.
 	for _, g := range s.groups {
 		for _, r := range g.Routes {
 			route := r
-			s.wg.Add(1)
+			s.wg.Add(2)
 			go func() {
 				defer s.wg.Done()
 				route.Health.Run(ctx)
+			}()
+			go func() {
+				defer s.wg.Done()
+				route.Mitigation.Run(ctx)
 			}()
 		}
 	}
@@ -221,6 +227,22 @@ func (s *Server) Close() error {
 	return firstErr
 }
 
+// SetReputation attaches the shared history of which addresses have played
+// here, and the policy for what counts as enough.
+//
+// Called once before Start. The data plane reads these without
+// synchronisation, which is safe only because they never change afterwards.
+func (s *Server) SetReputation(store *reputation.Store, policy reputation.Policy) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for _, g := range s.groups {
+		for _, r := range g.Routes {
+			r.Reputation = store
+			r.Policy = policy
+		}
+	}
+}
+
 // Config returns the configuration currently in force.
 func (s *Server) Config() *config.Config {
 	s.mu.RLock()
@@ -242,16 +264,20 @@ func (s *Server) Routes() []*Route {
 
 // RouteStatus is the panel's view of one route.
 type RouteStatus struct {
-	Name          string                `json:"name"`
-	Proto         string                `json:"proto"`
-	Listen        string                `json:"listen"`
-	Backend       string                `json:"backend"`
-	Hostnames     []string              `json:"hostnames,omitempty"`
-	ProxyProtocol string                `json:"proxy_protocol"`
-	RakNet        bool                  `json:"raknet"`
-	StatusMode    string                `json:"status_mode"`
-	Health        HealthSnapshot        `json:"health"`
-	Counters      stats.CounterSnapshot `json:"counters"`
+	Name          string   `json:"name"`
+	Proto         string   `json:"proto"`
+	Listen        string   `json:"listen"`
+	Backend       string   `json:"backend"`
+	Hostnames     []string `json:"hostnames,omitempty"`
+	ProxyProtocol string   `json:"proxy_protocol"`
+	RakNet        bool     `json:"raknet"`
+	StatusMode    string   `json:"status_mode"`
+	// Mitigation is the level this route has escalated to, and the login rate
+	// that decided it.
+	Mitigation     int                   `json:"mitigation"`
+	MitigationRate int                   `json:"mitigation_rate"`
+	Health         HealthSnapshot        `json:"health"`
+	Counters       stats.CounterSnapshot `json:"counters"`
 }
 
 // Status assembles the per-route view the panel renders.
@@ -262,16 +288,18 @@ func (s *Server) Status() []RouteStatus {
 	for _, r := range routes {
 		cfg := r.Cfg()
 		out = append(out, RouteStatus{
-			Name:          r.Name,
-			Proto:         cfg.Proto,
-			Listen:        cfg.Listen,
-			Backend:       cfg.Backend,
-			Hostnames:     cfg.Hostnames,
-			ProxyProtocol: cfg.ProxyProtocol.Mode,
-			RakNet:        cfg.RakNet,
-			StatusMode:    cfg.Status.Mode,
-			Health:        r.Health.Snapshot(),
-			Counters:      r.Counters.Snapshot(),
+			Name:           r.Name,
+			Proto:          cfg.Proto,
+			Listen:         cfg.Listen,
+			Backend:        cfg.Backend,
+			Hostnames:      cfg.Hostnames,
+			ProxyProtocol:  cfg.ProxyProtocol.Mode,
+			RakNet:         cfg.RakNet,
+			StatusMode:     cfg.Status.Mode,
+			Mitigation:     r.Mitigation.Level(),
+			MitigationRate: r.Mitigation.Rate(),
+			Health:         r.Health.Snapshot(),
+			Counters:       r.Counters.Snapshot(),
 		})
 	}
 	return out

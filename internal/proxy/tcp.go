@@ -270,7 +270,8 @@ func (s *TCPServer) handle(conn *net.TCPConn) {
 
 	_ = conn.SetNoDelay(true)
 	limits := s.primary.Cfg().Limits
-	_ = conn.SetDeadline(time.Now().Add(limits.HandshakeTimeout.Or(5 * time.Second)))
+	handshake := s.primary.Mitigation.HandshakeTimeout(limits.HandshakeTimeout.Or(5 * time.Second))
+	_ = conn.SetDeadline(time.Now().Add(handshake))
 
 	r := newPacketReader(conn, maxPreRelayBuffer)
 
@@ -391,6 +392,17 @@ func (s *TCPServer) serveLogin(conn *net.TCPConn, r *packetReader, route *Route,
 
 	if !route.LoginRate.Allow() {
 		s.drop(route, client, h.Host, stats.ReasonLoginRate)
+		_, _ = conn.Write(mc.BuildLoginDisconnect(route.Health.OfflineKick()))
+		return
+	}
+
+	// Every attempt is observed, including the ones about to be refused: the
+	// rate that decides the mitigation level has to be what is arriving, not
+	// what survived the earlier checks, or mitigation would relax exactly
+	// because the fixed limits were already working.
+	route.Mitigation.Observe()
+	if !route.Mitigation.Admit(route.Trusted(client)) {
+		s.drop(route, client, h.Host, stats.ReasonMitigated)
 		_, _ = conn.Write(mc.BuildLoginDisconnect(route.Health.OfflineKick()))
 		return
 	}
@@ -527,6 +539,11 @@ func (s *TCPServer) relay(client *net.TCPConn, r *packetReader, route *Route, h 
 			Version: sess.version, Session: sess.id,
 		})
 		defer func() {
+			// Recorded on the way out, so what counts is time actually spent
+			// relayed. Counting the login instead would let anyone build a
+			// trusted address by connecting and dropping in a loop — which is
+			// what a flood already does.
+			route.RecordSession(addr, sess.name, time.Since(started))
 			s.collector.Submit(stats.Event{
 				Kind: stats.KindSessionEnd, Route: route.Name, Proto: "tcp",
 				Edition: stats.EditionJava, Client: addr, Host: sess.host,

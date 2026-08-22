@@ -32,6 +32,36 @@ type Config struct {
 	// hangs until the service manager sends SIGKILL and loses the last
 	// session-end events with it.
 	ShutdownGrace Duration `yaml:"shutdown_grace" json:"shutdown_grace"`
+
+	Reputation Reputation `yaml:"reputation" json:"reputation"`
+}
+
+// Reputation configures the record of which addresses have actually played.
+//
+// It exists for one decision: under load, who must not be thrown out. A player
+// with a long history is almost certainly a person, and shedding them to save
+// the server is the worst trade available.
+type Reputation struct {
+	// Enabled turns the record off entirely. Off, nothing is written and no
+	// address is ever trusted, so every limit applies to everyone equally.
+	Enabled bool `yaml:"enabled" json:"enabled"`
+
+	// DBPath is the SQLite file holding the history.
+	DBPath string `yaml:"db_path" json:"db_path"`
+
+	// Retention forgets addresses not seen within the window. This is a
+	// privacy control as much as housekeeping: the rows record which addresses
+	// played and for how long, which is personal data in most jurisdictions
+	// that have a view on it.
+	Retention Duration `yaml:"retention" json:"retention"`
+
+	// TrustedSessions and TrustedPlaytime are what an address must have
+	// accumulated to be trusted. Both are required: session counts alone can be
+	// run up by connecting and dropping, and time alone by one idle connection
+	// left open. Leaving both at zero trusts nobody, which is the safe default
+	// for an operator who has not thought about the numbers.
+	TrustedSessions int      `yaml:"trusted_sessions" json:"trusted_sessions"`
+	TrustedPlaytime Duration `yaml:"trusted_playtime" json:"trusted_playtime"`
 }
 
 // Panel configures the built-in web dashboard.
@@ -101,8 +131,47 @@ type Route struct {
 	// unconnected pings can be answered locally.
 	RakNet bool `yaml:"raknet" json:"raknet"`
 
-	Status StatusConfig `yaml:"status" json:"status"`
-	Limits Limits       `yaml:"limits" json:"limits"`
+	Status     StatusConfig `yaml:"status" json:"status"`
+	Limits     Limits       `yaml:"limits" json:"limits"`
+	Mitigation Mitigation   `yaml:"mitigation" json:"mitigation"`
+}
+
+// Mitigation tightens admission automatically while a route is under load, and
+// relaxes again once it is not.
+//
+// The limits in Limits are fixed numbers chosen for a normal day. Choosing them
+// for the worst day instead would refuse real players every other day, so the
+// levels here let a route run permissively until something is clearly wrong.
+//
+// What each level tightens is deliberately restricted to newcomers — addresses
+// with no history of having played here. An escalation that squeezed everyone
+// equally would disconnect the regulars in order to survive an attack aimed at
+// them, which is not surviving it.
+type Mitigation struct {
+	// Enabled turns escalation off, leaving the fixed limits in force.
+	Enabled bool `yaml:"enabled" json:"enabled"`
+
+	// Level1, Level2 and Level3 are login attempts per second sustained over a
+	// second before that level engages. They should sit well above the busiest
+	// honest minute this route sees: a restart or a streamer produces a real
+	// clump, and treating that as an attack is the failure mode to avoid.
+	Level1 int `yaml:"level1_logins_per_second" json:"level1_logins_per_second"`
+	Level2 int `yaml:"level2_logins_per_second" json:"level2_logins_per_second"`
+	Level3 int `yaml:"level3_logins_per_second" json:"level3_logins_per_second"`
+
+	// NewcomerLogins is the budget, in logins per second, shared by every
+	// address without history once level 1 engages. It halves at each level
+	// above that. Trusted addresses never draw on it.
+	//
+	// It is a budget rather than a block on purpose. A genuine spike is often
+	// real people arriving, and refusing every newcomer during one turns a busy
+	// evening into an outage for exactly the players a server wants to keep.
+	NewcomerLogins int `yaml:"newcomer_logins_per_second" json:"newcomer_logins_per_second"`
+
+	// Cooldown is how long a level must be quiet before stepping down. Without
+	// it the level oscillates: escalating suppresses the traffic that caused
+	// it, which immediately looks like grounds to de-escalate.
+	Cooldown Duration `yaml:"cooldown" json:"cooldown"`
 }
 
 // StatusConfig controls how server-list pings are handled.
@@ -423,6 +492,9 @@ func (c *Config) applyDefaults() {
 	if c.ShutdownGrace == 0 {
 		c.ShutdownGrace = Duration(5 * time.Second)
 	}
+	if c.Reputation.Retention == 0 {
+		c.Reputation.Retention = Duration(90 * 24 * time.Hour)
+	}
 
 	for i := range c.Routes {
 		c.Routes[i].applyDefaults()
@@ -481,6 +553,9 @@ func (r *Route) applyDefaults() {
 	}
 	if r.Limits.PrefixV6 == 0 {
 		r.Limits.PrefixV6 = 64
+	}
+	if r.Mitigation.Cooldown == 0 {
+		r.Mitigation.Cooldown = Duration(60 * time.Second)
 	}
 	// The rate limits default to off. They are the controls most likely to
 	// refuse a real player when set from a guess, and an operator who has not

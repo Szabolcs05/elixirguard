@@ -68,6 +68,11 @@ func (s *Server) handleMetrics(w http.ResponseWriter, r *http.Request) {
 		writeSample(&b, "backend_up", map[string]string{"route": rs.Name}, up)
 	}
 
+	metric("mitigation_level", "Adaptive mitigation level a route has escalated to (0 normal, 3 highest).", "gauge")
+	for _, rs := range s.deps.Proxy.Status() {
+		writeSample(&b, "mitigation_level", map[string]string{"route": rs.Name}, strconv.Itoa(rs.Mitigation))
+	}
+
 	metric("backend_latency_seconds", "Round-trip time of the last health check.", "gauge")
 	for _, rs := range s.deps.Proxy.Status() {
 		// A route whose latency was never measured is left absent rather than
