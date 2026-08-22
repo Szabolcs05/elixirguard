@@ -406,6 +406,79 @@ sharing one address.
 
 Every refusal is counted by reason and shown in the panel.
 
+### Rate limits, in tiers
+
+Concurrency caps bound how much one peer holds at once. They say nothing about
+how fast anyone may *try*, which is a different attack: a peer that connects,
+drops and reconnects never holds two slots, so the cap never sees it, while
+every attempt still costs a handshake and a connection to your server.
+
+| Setting | Bounds |
+|---|---|
+| `conns_per_second_per_ip` | one address's arrival rate |
+| `conns_per_second_per_prefix` | the same per `/24` and per `/64` |
+| `logins_per_second` | the whole route |
+| `status_per_second` | the whole route |
+| `backend_dials_per_second` | **connections to your server** |
+
+The prefix tier is worth more than it looks. A per-address limit is close to no
+limit at all on IPv6 — one `/64` holds more addresses than the entire IPv4
+internet — and cheap to walk around with a `/24`. Grouping by the block someone
+would actually blackhole is what makes the limit bite.
+
+**`backend_dials_per_second` is the one that protects your server rather than
+this proxy**, and it is the only defence against a failure mode nothing else
+here catches. Every well-formed handshake earns a connection to the origin, so
+a flood of *valid* logins is relayed faithfully until the origin falls over —
+with this proxy delivering it. Set it a little above the fastest your server
+genuinely fills.
+
+### Reputation, and mitigation that uses it
+
+Fixed limits have to be chosen for an ordinary day, because limits chosen for
+the worst day refuse real players on every other one. `mitigation` watches the
+login rate and tightens automatically when a route leaves what it normally
+sees, relaxing once things are quiet.
+
+What it tightens is only ever **newcomers** — addresses with no history of
+having played here. That distinction comes from `reputation`, a record of which
+addresses have completed real sessions, and it is the difference between
+surviving an attack and merely surviving it without your players:
+
+- **Trusted addresses are never refused, at any level.** An escalation that
+  squeezed everyone equally would disconnect your regulars in order to survive
+  an attack aimed at them.
+- **Newcomers are budgeted, not blocked** — the allowance halves at each level
+  (20, then 10, then 5 logins a second) and never reaches zero. A spike is
+  often real people arriving, and refusing every unknown address during one
+  turns a busy evening into an outage for the players you most want to gain.
+- **It escalates one step per second**, so a single odd second — a restart, a
+  reconnect storm after a network blip — cannot impose the harshest setting.
+- **De-escalation waits out a cooldown**, because escalating suppresses the
+  traffic that justified it: the quiet immediately afterwards is evidence that
+  mitigation is working, not that it can stop.
+
+Reputation is keyed on the **client address, never on the username or UUID**.
+Those arrive unverified in the login packet, and on a server that accepts
+unmigrated accounts anyone can type anyone's name — so keying on a claimed
+identity would let an attacker inherit a regular's exemption just by typing
+their name, handing the bypass to exactly the traffic it exists to exclude.
+What cannot be forged is having finished sessions from an address.
+
+Trust needs a session count *and* total playtime, because either alone is cheap
+to manufacture: counts by connecting and dropping in a loop, time by one idle
+connection left open. Sessions count only when they end, so a connection that
+opened and died earns nothing.
+
+The history lives in SQLite and is held in memory, because a database query per
+connection would be a new bottleneck exactly when the proxy is busiest. Its
+`retention` is a privacy control as much as housekeeping — the rows record
+which addresses played and for how long. Set `reputation.enabled: false` and
+nothing is written, and no address is ever trusted.
+
+The current level is on each route in the panel and exposed as
+`elixirguard_mitigation_level` for alerting.
+
 ## 🚧 Known limits
 
 Stated plainly, because finding them yourself later is worse.
