@@ -114,11 +114,18 @@ routes:
 			logins, 5)
 	}
 
-	// And the two numbers the panel derives from must agree.
-	if open := route.Counters.Snapshot().Open; open != int64(len(collector.Online())) {
-		t.Errorf("open connections = %d but online list holds %d; they must agree",
-			open, len(collector.Online()))
-	}
+	// And the two numbers the panel derives from must agree, once the handlers
+	// have finished unwinding.
+	//
+	// Waited on rather than read outright: the drop counter is incremented
+	// inside relay, while the open count is decremented by a deferred call
+	// that runs after handle returns. Between those two points the counters
+	// legitimately disagree, so reading the moment the drops appear catches a
+	// connection mid-teardown and fails on a state that resolves itself
+	// microseconds later.
+	waitFor(t, func() bool {
+		return route.Counters.Snapshot().Open == int64(len(collector.Online()))
+	}, "the open connection count never settled to match the online list")
 }
 
 // TestOnlineListEmptiesWhenPlayersLeave covers the ordinary path: the pairing
