@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/elixify/elixirguard/internal/config"
+	"github.com/Szabolcs05/elixirguard/internal/config"
 )
 
 // commentedConfig carries the kind of notes a real file accumulates. The point

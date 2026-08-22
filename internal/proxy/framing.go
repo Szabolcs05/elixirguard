@@ -5,7 +5,7 @@ import (
 	"io"
 	"net"
 
-	"github.com/elixify/elixirguard/internal/mc"
+	"github.com/Szabolcs05/elixirguard/internal/mc"
 )
 
 // ErrTooLarge means a peer announced more data than the proxy will buffer for

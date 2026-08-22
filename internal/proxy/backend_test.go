@@ -9,8 +9,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/elixify/elixirguard/internal/mc"
-	"github.com/elixify/elixirguard/internal/proxyproto"
+	"github.com/Szabolcs05/elixirguard/internal/mc"
+	"github.com/Szabolcs05/elixirguard/internal/proxyproto"
 )
 
 // fakeBackend stands in for a Paper or Velocity server.

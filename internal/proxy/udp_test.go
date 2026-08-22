@@ -8,8 +8,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/elixify/elixirguard/internal/proxyproto"
-	"github.com/elixify/elixirguard/internal/raknet"
+	"github.com/Szabolcs05/elixirguard/internal/proxyproto"
+	"github.com/Szabolcs05/elixirguard/internal/raknet"
 )
 
 // fakeUDPBackend stands in for a Geyser instance or a voice-chat server.

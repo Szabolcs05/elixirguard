@@ -9,10 +9,10 @@ import (
 	"sync"
 	"time"
 
-	"github.com/elixify/elixirguard/internal/config"
-	"github.com/elixify/elixirguard/internal/mc"
-	"github.com/elixify/elixirguard/internal/proxyproto"
-	"github.com/elixify/elixirguard/internal/raknet"
+	"github.com/Szabolcs05/elixirguard/internal/config"
+	"github.com/Szabolcs05/elixirguard/internal/mc"
+	"github.com/Szabolcs05/elixirguard/internal/proxyproto"
+	"github.com/Szabolcs05/elixirguard/internal/raknet"
 )
 
 // ProbeResult is what one successful health check learned about a backend.

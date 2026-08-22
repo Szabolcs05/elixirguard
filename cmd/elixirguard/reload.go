@@ -3,7 +3,7 @@ package main
 import (
 	"log/slog"
 
-	"github.com/elixify/elixirguard/internal/config"
+	"github.com/Szabolcs05/elixirguard/internal/config"
 )
 
 // applyReload pushes a freshly loaded configuration into the running process.

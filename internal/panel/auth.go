@@ -16,7 +16,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/elixify/elixirguard/internal/config"
+	"github.com/Szabolcs05/elixirguard/internal/config"
 	"golang.org/x/crypto/argon2"
 )
 

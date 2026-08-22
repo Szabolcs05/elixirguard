@@ -5,8 +5,8 @@ import (
 	"log/slog"
 	"testing"
 
-	"github.com/elixify/elixirguard/internal/config"
-	"github.com/elixify/elixirguard/internal/proxy"
+	"github.com/Szabolcs05/elixirguard/internal/config"
+	"github.com/Szabolcs05/elixirguard/internal/proxy"
 )
 
 func TestReloadAppliesPanelAuthEvenWhenTheProxyReloadFails(t *testing.T) {

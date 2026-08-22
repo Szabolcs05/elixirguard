@@ -4,7 +4,7 @@ services:
       context: .
       args:
         VERSION: dev
-    # image: ghcr.io/elixify/elixirguard:latest    # once a release is published
+    # image: ghcr.io/Szabolcs05/elixirguard:latest    # once a release is published
     container_name: elixirguard
     restart: unless-stopped
 

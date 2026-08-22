@@ -2,7 +2,7 @@
 #
 # ElixirGuard installer.
 #
-#   curl -fsSL https://raw.githubusercontent.com/elixify/elixirguard/main/install.sh | sudo bash
+#   curl -fsSL https://raw.githubusercontent.com/Szabolcs05/elixirguard/main/install.sh | sudo bash
 #
 # Installs the binary, creates a service account, scaffolds a configuration and
 # starts a systemd unit. It deliberately does not touch the origin server's
@@ -11,7 +11,7 @@
 
 set -euo pipefail
 
-REPO="${ELIXIRGUARD_REPO:-elixify/elixirguard}"
+REPO="${ELIXIRGUARD_REPO:-Szabolcs05/elixirguard}"
 VERSION="${ELIXIRGUARD_VERSION:-latest}"
 # Where release archives live. Override to install from a mirror, an internal
 # artefact store, or a local server — which is also how the installer itself

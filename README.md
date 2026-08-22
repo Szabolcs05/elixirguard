@@ -96,7 +96,7 @@ For sizing the box itself, see [Sizing](#sizing) — the short version is that
 ## Install
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/elixify/elixirguard/main/install.sh | sudo bash
+curl -fsSL https://raw.githubusercontent.com/Szabolcs05/elixirguard/main/install.sh | sudo bash
 ```
 
 Then, in order:

@@ -12,10 +12,10 @@ import (
 	"sync"
 	"syscall"
 
-	"github.com/elixify/elixirguard/internal/config"
-	"github.com/elixify/elixirguard/internal/panel"
-	"github.com/elixify/elixirguard/internal/proxy"
-	"github.com/elixify/elixirguard/internal/stats"
+	"github.com/Szabolcs05/elixirguard/internal/config"
+	"github.com/Szabolcs05/elixirguard/internal/panel"
+	"github.com/Szabolcs05/elixirguard/internal/proxy"
+	"github.com/Szabolcs05/elixirguard/internal/stats"
 )
 
 // cmdRun starts the proxy and, if enabled, the panel.

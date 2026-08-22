@@ -10,9 +10,9 @@ import (
 	"sync"
 	"time"
 
-	"github.com/elixify/elixirguard/internal/mc"
-	"github.com/elixify/elixirguard/internal/proxyproto"
-	"github.com/elixify/elixirguard/internal/stats"
+	"github.com/Szabolcs05/elixirguard/internal/mc"
+	"github.com/Szabolcs05/elixirguard/internal/proxyproto"
+	"github.com/Szabolcs05/elixirguard/internal/stats"
 )
 
 // maxPreRelayBuffer bounds what the proxy will hold for a connection that has

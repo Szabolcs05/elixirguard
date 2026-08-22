@@ -11,9 +11,9 @@ import (
 	"sync"
 	"time"
 
-	"github.com/elixify/elixirguard/internal/config"
-	"github.com/elixify/elixirguard/internal/proxy"
-	"github.com/elixify/elixirguard/internal/stats"
+	"github.com/Szabolcs05/elixirguard/internal/config"
+	"github.com/Szabolcs05/elixirguard/internal/proxy"
+	"github.com/Szabolcs05/elixirguard/internal/stats"
 )
 
 // sessionCookie is the name of the cookie carrying a panel session.

@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/elixify/elixirguard/internal/mc"
+	"github.com/Szabolcs05/elixirguard/internal/mc"
 )
 
 // tcpRouteDoc is a single-route config with the knobs tests vary.

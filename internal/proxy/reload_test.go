@@ -10,8 +10,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/elixify/elixirguard/internal/config"
-	"github.com/elixify/elixirguard/internal/stats"
+	"github.com/Szabolcs05/elixirguard/internal/config"
+	"github.com/Szabolcs05/elixirguard/internal/stats"
 )
 
 // startServer brings up a full Server, the way the daemon does.

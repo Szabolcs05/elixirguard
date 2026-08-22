@@ -7,9 +7,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/elixify/elixirguard/internal/config"
-	"github.com/elixify/elixirguard/internal/mc"
-	"github.com/elixify/elixirguard/internal/stats"
+	"github.com/Szabolcs05/elixirguard/internal/config"
+	"github.com/Szabolcs05/elixirguard/internal/mc"
+	"github.com/Szabolcs05/elixirguard/internal/stats"
 )
 
 // TestFailedBackendLeavesNoPhantomPlayer guards the bug that listed the same

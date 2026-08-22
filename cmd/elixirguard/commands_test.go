@@ -6,8 +6,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/elixify/elixirguard/internal/config"
-	"github.com/elixify/elixirguard/internal/panel"
+	"github.com/Szabolcs05/elixirguard/internal/config"
+	"github.com/Szabolcs05/elixirguard/internal/panel"
 )
 
 // TestReplaceAdminHashSurvivesDollarSigns is the test that was missing when

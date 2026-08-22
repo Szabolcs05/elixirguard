@@ -11,7 +11,7 @@
 
 [Unit]
 Description=ElixirGuard — DDoS-protection proxy for Minecraft
-Documentation=https://github.com/elixify/elixirguard
+Documentation=https://github.com/Szabolcs05/elixirguard
 After=network-online.target
 Wants=network-online.target
 

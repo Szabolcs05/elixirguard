@@ -1,4 +1,4 @@
-module github.com/elixify/elixirguard
+module github.com/Szabolcs05/elixirguard
 
 go 1.25.5
 

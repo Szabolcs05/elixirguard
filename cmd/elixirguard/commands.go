@@ -11,9 +11,9 @@ import (
 	"regexp"
 	"strings"
 
-	"github.com/elixify/elixirguard/internal/config"
-	"github.com/elixify/elixirguard/internal/panel"
-	"github.com/elixify/elixirguard/internal/proxy"
+	"github.com/Szabolcs05/elixirguard/internal/config"
+	"github.com/Szabolcs05/elixirguard/internal/panel"
+	"github.com/Szabolcs05/elixirguard/internal/proxy"
 	"golang.org/x/term"
 )
 

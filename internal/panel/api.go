@@ -9,10 +9,10 @@ import (
 	"strconv"
 	"time"
 
-	"github.com/elixify/elixirguard/internal/config"
-	"github.com/elixify/elixirguard/internal/mc"
-	"github.com/elixify/elixirguard/internal/proxy"
-	"github.com/elixify/elixirguard/internal/stats"
+	"github.com/Szabolcs05/elixirguard/internal/config"
+	"github.com/Szabolcs05/elixirguard/internal/mc"
+	"github.com/Szabolcs05/elixirguard/internal/proxy"
+	"github.com/Szabolcs05/elixirguard/internal/stats"
 )
 
 // maxConfigBytes bounds a configuration document the panel will accept.

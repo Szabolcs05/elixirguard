@@ -5,8 +5,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/elixify/elixirguard/internal/config"
-	"github.com/elixify/elixirguard/internal/stats"
+	"github.com/Szabolcs05/elixirguard/internal/config"
+	"github.com/Szabolcs05/elixirguard/internal/stats"
 )
 
 // TestOneBadRouteDoesNotTakeDownTheRest guards the failure that cost a live
