@@ -19,7 +19,7 @@ whose address never appears anywhere.
   served from the same binary, with no Node toolchain and nothing to deploy
   alongside it.
 
-## What this does and does not do
+## 🎯 What this does and does not do
 
 Worth being blunt about, because the difference decides whether it helps you.
 
@@ -44,7 +44,7 @@ it. What it adds is the layer the provider cannot see:
 3. **Expect a latency hop.** Put the proxy near the origin, or near the players
    — not somewhere in between.
 
-## No guarantees
+## ❗ No guarantees
 
 Said plainly, because you are putting this in front of a live server: nothing
 here is guaranteed. It is not a service, nobody is on call for it, and it comes
@@ -60,7 +60,7 @@ Read what it refuses and what it does not before you rely on it, test it with
 your own server, and keep a way to point players back at the origin if you need
 to.
 
-## Where to run it
+## 📍 Where to run it
 
 ElixirGuard only helps if the address it runs on already has upstream
 scrubbing. That is the part it cannot do for you, so the host matters more than
@@ -90,10 +90,10 @@ whether this works:
   box, in both directions.
 - **Where is it, relative to your origin and your players?** The hop is real.
 
-For sizing the box itself, see [Sizing](#sizing) — the short version is that
+For sizing the box itself, see [Sizing](#-sizing) — the short version is that
 1 vCPU and 1 GB handles far more players than most people expect.
 
-## Install
+## 📦 Install
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/Szabolcs05/elixirguard/main/install.sh | sudo bash
@@ -114,7 +114,7 @@ whole thing:
 go build -o elixirguard ./cmd/elixirguard
 ```
 
-## Set up the backend
+## 🔧 Set up the backend
 
 The proxy forwards each player's real address in a PROXY protocol header. The
 backend has to be told to read it, or it will see every player arriving from
@@ -200,7 +200,7 @@ to send audio:
 - Simple Voice Chat: `voicechat-server.properties` → `voice_host=PROXY_IP:24454`
 - Plasmo Voice: `[host.public]` → the proxy's address and port
 
-## Configure
+## 🔩 Configure
 
 One file, `/etc/elixirguard/config.yml`. `elixirguard config init` writes a
 commented starter version. The shape:
@@ -307,7 +307,7 @@ apply **without disconnecting anyone**. Changing a listening port, adding a
 route or renaming one needs a restart — the reload refuses and says so, leaving
 the running configuration untouched rather than half-applied.
 
-## Sizing
+## 📏 Sizing
 
 Measured on a 2 vCPU / 3.8 GB KVM VPS (Ryzen 9 9950X cores, kernel 6.8), with
 the proxy relaying to a backend and the load generator on the same box:
@@ -353,7 +353,7 @@ Port speed is worth a thought too: sustained throughput is modest, but fifty
 players loading chunks at once is not. 1 Gbit/s costs little and removes the
 question.
 
-## The panel
+## 📊 The panel
 
 Bound to `127.0.0.1:8080` by default. It serves an admin session over plain
 HTTP, so reach it through a tunnel rather than exposing it:
@@ -380,7 +380,7 @@ There is also a Prometheus endpoint at `/metrics` when `stats.prometheus` is
 on. It is unauthenticated: a scraper cannot hold a session cookie, and the
 exposition carries counters only — no names, no addresses.
 
-## What gets refused, and what does not
+## 🚦 What gets refused, and what does not
 
 The rails here are the ones a proxy needs so a single peer cannot exhaust it.
 They are not an anti-bot product, and the defaults are permissive on purpose: a
@@ -406,7 +406,7 @@ sharing one address.
 
 Every refusal is counted by reason and shown in the panel.
 
-## Known limits
+## 🚧 Known limits
 
 Stated plainly, because finding them yourself later is worse.
 
@@ -432,7 +432,7 @@ Stated plainly, because finding them yourself later is worse.
   be lost. The per-connection lists ride a bounded queue that drops when full,
   and the panel says so when it has.
 
-## Development
+## 🧪 Development
 
 ```bash
 go test ./...                                   # everything
@@ -473,7 +473,7 @@ Note that 1.21.11 was the last `1.x` release. From 26.1 the names switched to
 calendar versioning — two-digit year, then the drop number — but the protocol
 counter carried straight through (774 → 775), because only the naming changed.
 
-## Licence
+## 📄 Licence
 
 [Apache License 2.0](LICENSE). Use it, change it, ship it — commercially or
 otherwise — with one condition worth stating plainly, because it is the reason
@@ -487,9 +487,9 @@ redistribution and needs nothing from you.
 
 The licence also grants a patent licence and, in Section 7, disclaims all
 warranties — which is the legally binding version of
-[No guarantees](#no-guarantees) above.
+[No guarantees](#-no-guarantees) above.
 
-## Contributing
+## 🤝 Contributing
 
 Issues and pull requests are welcome. Two things worth knowing before you send
 one:
